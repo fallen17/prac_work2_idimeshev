@@ -1,9 +1,13 @@
 #include "include/modBinMod.h"
 #include "include/shamir.h"
 #include "include/extEuclid.h"
+#include <iostream>
+#include <gmpxx.h>
 #include <string>
 
 using namespace std;
+
+mpz_class p("4611686018427387847"); 
 
 enum class Command {
     MOD_BINMOD = 1,
@@ -66,13 +70,14 @@ int main() {
                 cout << "Итоговый результат по бинарному методу: " << res2 << endl;
                 break;
             }
-            case Command::SHAMIR:{
-                mt19937 rng(chrono::steady_clock::now().time_since_epoch().count());
-                
-                uint64_t Ca = generate_key(p, rng); 
-                uint64_t Cb = generate_key(p, rng); 
-                uint64_t Da = mod_inverse(Ca, p - 1); 
-                uint64_t Db = mod_inverse(Cb, p - 1); 
+            case Command::SHAMIR:{                                
+                gmp_randclass rng(gmp_randinit_default);
+                rng.seed(chrono::steady_clock::now().time_since_epoch().count());
+
+                mpz_class Ca = generateKey(p, rng);
+                mpz_class Cb = generateKey(p, rng);
+                mpz_class Da = modInverse(Ca, p - 1); 
+                mpz_class Db = modInverse(Cb, p - 1); 
 
                 string filename = "Laufey_Lover_girl.mp3";
 
@@ -84,25 +89,25 @@ int main() {
                 cout << "   Алиса -> Боб" << endl;
                 cout << "   Действие: Алиса шифрует исходный файл своим ключом Ca." << endl;
                 cout << "   Математика: x_A = x^Ca mod p" << endl;
-                encrypt_file_initial(filename, "step1.bin", Ca);
+                encryptFileInitial(filename, "step1.bin", Ca);
 
                 cout << "\nШаг 2 :" << endl;
                 cout << "   Боб -> Алиса" << endl;
                 cout << "   Действие: Боб получает 'step1.bin' и накладывает поверх свой шифр Cb." << endl;
                 cout << "   Математика: x_AB = (x_A)^Cb mod p = x^(Ca*Cb) mod p" << endl;
-                transform_file("step1.bin", "step2.bin", Cb);
+                transformFile("step1.bin", "step2.bin", Cb);
 
                 cout << "\nШаг 3 :" << endl;
                 cout << "   Алиса -> Боб" << endl;
                 cout << "   Действие: Алиса снимает свой шифр, используя обратный ключ Da." << endl;
                 cout << "   Математика: x_B = (x_AB)^Da mod p = x^Cb mod p" << endl;
-                transform_file("step2.bin", "step3.bin", Da);
+                transformFile("step2.bin", "step3.bin", Da);
 
                 cout << "\nШаг 4 :" << endl;
                 cout << "   Боб (Финал)" << endl;
                 cout << "   Действие: Боб снимает свой последний шифр ключом Db и восстанавливает файл." << endl;
                 cout << "   Математика: x = (x_B)^Db mod p" << endl;
-                decrypt_file_final("step3.bin", "decrypted_" + filename, Db);
+                decryptFileFinal("step3.bin", "decrypted_" + filename, Db);
                 break;
             }
             case Command::EXT_EUCLID:{
@@ -114,7 +119,7 @@ int main() {
                 std::cout << "Введите модуль: ";
                 if (!(std::cin >> m_input)) return 0;
 
-                int64_t gcd = extEu(c_input, m_input, u_final, v_final);
+                uint64_t gcd = extEu(c_input, m_input, u_final, v_final);
                 printModInv(c_input, m_input, gcd, u_final);
                 break;
             }

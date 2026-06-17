@@ -1,123 +1,111 @@
 #include "../include/shamir.h"
 
-uint64_t mod_mul(uint64_t a, uint64_t b, uint64_t mod) {
-    unsigned __int128 res = a;
-    res *= b;
-    res %= mod;
-    return (uint64_t)res; 
+mpz_class modPow(mpz_class base, mpz_class exp, mpz_class mod) {
+    mpz_class res;
+    mpz_powm(res.get_mpz_t(), base.get_mpz_t(), exp.get_mpz_t(), mod.get_mpz_t());
+    return res;
 }
 
-uint64_t mod_pow(uint64_t base, uint64_t exp, uint64_t mod) {
-    uint64_t result = 1;
-    base %= mod;
-    while (exp > 0) {
-        if (exp % 2 == 1) result = mod_mul(result, base, mod);
-        base = mod_mul(base, base, mod);
-        exp /= 2;
+mpz_class modInverse(mpz_class a, mpz_class m) {
+    mpz_class res;
+    if (mpz_invert(res.get_mpz_t(), a.get_mpz_t(), m.get_mpz_t()) == 0) {
+        return 0; 
     }
-    return result;
+    return res;
 }
 
-uint64_t mod_inverse(uint64_t a, uint64_t m) {
-    int64_t m0 = m, t, q;
-    int64_t x0 = 0, x1 = 1;
-    if (m == 1) return 0;
-    int64_t a_s = a % m;
-    while (a_s > 1) {
-        q = a_s / m0;
-        t = m0;
-        m0 = a_s % m0, a_s = t;
-        t = x0;
-        x0 = x1 - q * x0;
-        x1 = t;
-    }
-    if (x1 < 0) x1 += m;
-    return (uint64_t)x1;
+mpz_class gcd(mpz_class a, mpz_class b) {
+    mpz_class res;
+    mpz_gcd(res.get_mpz_t(), a.get_mpz_t(), b.get_mpz_t());
+    return res;
 }
 
-uint64_t gcd(uint64_t a, uint64_t b) {
-    while (b) { a %= b; swap(a, b); }
-    return a;
-}
+mpz_class generateKey(mpz_class modP, gmp_randclass& rng) {
+    mpz_class phi = modP - 1;
+    mpz_class key;
+    mpz_class rangeLimit = phi - 2; 
 
-uint64_t generate_key(uint64_t mod_p, mt19937& rng) {
-    uint64_t phi = mod_p - 1;
-    uniform_int_distribution<uint64_t> dist(2, phi - 1);
-    uint64_t key;
     do {
-        key = dist(rng);
+        key = rng.get_z_range(rangeLimit) + 2;
     } while (gcd(key, phi) != 1);
+    
     return key;
 }
 
-void write_uint64(ostream& out, uint64_t value) {
+void writeFile(ostream& out, mpz_class value) {
     for (int i = 7; i >= 0; --i) {
-        unsigned char byte = (value >> (i * 8)) & 0xFF;
+        mpz_class temp = (value >> (i * 8)) & 0xFF;
+        unsigned char byte = (unsigned char)temp.get_ui();
         out.put(byte);
     }
 }
 
-uint64_t read_uint64(istream& in) {
-    uint64_t value = 0;
+mpz_class readFile(istream& in) {
+    mpz_class value = 0;
     for (int i = 0; i < 8; ++i) {
-        unsigned char byte = in.get();
-        value = (value << 8) | byte;
+        int c = in.get();
+        if (c == EOF) break;
+        value = (value << 8) | (unsigned char)c;
     }
     return value;
 }
 
-void encrypt_file_initial(const string& in_path, const string& out_path, uint64_t key) {
-    ifstream in(in_path, ios::binary);
-    ofstream out(out_path, ios::binary);
+void encryptFileInitial(const string& inPath, const string& outPath, mpz_class key) {
+    ifstream in(inPath, ios::binary);
+    ofstream out(outPath, ios::binary);
     if (!in || !out) return;
 
     in.seekg(0, ios::end);
-    uint64_t file_size = in.tellg();
+    long long fileSize = in.tellg();
     in.seekg(0, ios::beg);
 
-    write_uint64(out, file_size);
+    writeFile(out, mpz_class((uint64_t)fileSize));
 
     while (in.peek() != EOF) {
-        uint64_t block = 0;
-        for (int i = 0; i < 4 && in.peek() != EOF; ++i) {
-            block = (block << 8) | (unsigned char)in.get();
+        mpz_class block = 0;
+        for (int i = 0; i < 4; ++i) {
+            int c = in.get();
+            if (c != EOF) {
+                block = (block << 8) | (unsigned char)c;
+            } else break;
         }
-        write_uint64(out, mod_pow(block, key, p));
+        writeFile(out, modPow(block, key, p));
     }
 }
 
-void transform_file(const string& in_path, const string& out_path, uint64_t key) {
-    ifstream in(in_path, ios::binary);
-    ofstream out(out_path, ios::binary);
+void transformFile(const string& inPath, const string& outPath, mpz_class key) {
+    ifstream in(inPath, ios::binary);
+    ofstream out(outPath, ios::binary);
     if (!in || !out) return;
 
-    uint64_t original_size = read_uint64(in);
-    write_uint64(out, original_size);
+    mpz_class originalSize = readFile(in);
+    writeFile(out, originalSize);
 
-    while (in.peek() != EOF) {
-        uint64_t block = read_uint64(in);
-        write_uint64(out, mod_pow(block, key, p));
-        in.peek();
+    while (true) {
+        mpz_class block = readFile(in);
+        if (in.eof()) break;
+        writeFile(out, modPow(block, key, p));
     }
 }
 
-void decrypt_file_final(const string& in_path, const string& out_path, uint64_t key) {
-    ifstream in(in_path, ios::binary);
-    ofstream out(out_path, ios::binary);
+void decryptFileFinal(const string& inPath, const string& outPath, mpz_class key) {
+    ifstream in(inPath, ios::binary);
+    ofstream out(outPath, ios::binary);
     if (!in || !out) return;
+    mpz_class bytesLeft = readFile(in);
 
-    uint64_t bytes_left = read_uint64(in);
+    while (bytesLeft > 0) {
+        mpz_class block = readFile(in);
+        if (in.eof() && block == 0) break;
 
-    while (bytes_left > 0) {
-        uint64_t block = read_uint64(in);
-        uint64_t val = mod_pow(block, key, p);
+        mpz_class val = modPow(block, key, p);
+        int chunk = (bytesLeft >= 4) ? 4 : (int)bytesLeft.get_si();
         
-        int chunk = (bytes_left >= 4) ? 4 : (int)bytes_left;
         for (int i = chunk - 1; i >= 0; --i) {
-            unsigned char byte = (val >> (i * 8)) & 0xFF;
+            mpz_class temp = (val >> (i * 8)) & 0xFF;
+            unsigned char byte = (unsigned char)temp.get_ui();
             out.put(byte);
         }
-        bytes_left -= chunk;
-        in.peek();
+        bytesLeft -= chunk;
     }
 }
